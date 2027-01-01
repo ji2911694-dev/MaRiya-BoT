@@ -1,41 +1,60 @@
-const axios = require("axios");
+"use strict";
+
 const fs = require("fs-extra");
+const axios = require("axios");
 const path = require("path");
 
 module.exports = {
   config: {
     name: "owner",
-    version: "1.3.0",
+    version: "2.0.0",
     author: "Sumon",
     role: 0,
     shortDescription: "Owner information with image",
     category: "Information",
-    guide: "{pn}owner"
+    guide: {
+      en: "{pn}"
+    }
   },
 
   onStart: async function ({ api, event }) {
-    const ownerText = `╭─ 👑 Oᴡɴᴇʀ Iɴғᴏ 👑 ─╮
-│ 👤 Nᴀᴍᴇ : ᴀʜᴍᴇᴅ Sᴜᴍᴏɴ 亗
-│ 🧸 Nɪᴄᴋ : Sᴜᴍᴏɴ
-│ 🎂 Aɢᴇ : 19+
-│ 💘 Rᴇʟᴀᴛɪᴏɴ : Sɪɴɢʟᴇ
-│ 🎓 Pʀᴏғᴇssɪᴏɴ : Job
-│ 📚 Eᴅᴜᴄᴀᴛɪᴏɴ : SSC - 2024
-│ 🏡 Lᴏᴄᴀᴛɪᴏɴ : ᴍʏᴍᴇɴsɪɴɢʜ
+    const ownerText = 
+`╭─ 👑 Oᴡɴᴇʀ Iɴғᴏ 👑 ─╮
+│ 👤 Nᴀᴍᴇ       : Jannat
+│ 🧸 Nɪᴄᴋ       : Jannat
+│ 🎂 Aɢᴇ        : 18+
+│ 💘 Rᴇʟᴀᴛɪᴏɴ   : Mingle
+│ 🎓 Pʀᴏғᴇssɪᴏɴ : Sᴛᴜᴅᴇɴᴛ
+│ 📚 Eᴅᴜᴄᴀᴛɪᴏɴ  : Iɴᴛᴇʀ 1sᴛ Yᴇᴀʀ
+│ 🏡 Lᴏᴄᴀᴛɪᴏɴ   : Chattogram - Bohoddarhat
 ├─ 🔗 Cᴏɴᴛᴀᴄᴛ ─╮
-│ 📘 Facebook : fb.com/AhmedSumon8790
-│ 💬 Messenger: m.me/61576385979018
-│ 📞 WhatsApp : wa.me/01615197003
-╰────────────────╯`;
+│ 📘 Facebook  : fb.com/Pretty Blassoom bbz
+│ 💬 Messenger : m.me/61596080491412
+│ 📞 WhatsApp  : Whatsapp chalai na-!
+╰────────────────────╯`;
+
+    const cacheDir = path.join(__dirname, "cache");
+    const imgPath = path.join(cacheDir, `owner_${Date.now()}.jpg`);
 
     try {
-      const cacheDir = path.join(__dirname, "cache");
-      const imgPath = path.join(cacheDir, "owner.png");
-      if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+      await fs.ensureDir(cacheDir);
 
-      const imgLink = "https://files.catbox.moe/0o0920.png";
-      const res = await axios.get(imgLink, { responseType: "arraybuffer" });
-      fs.writeFileSync(imgPath, Buffer.from(res.data));
+      const imgLink = "https://files.catbox.moe/w2s9fr.jpg";
+
+      const response = await axios.get(imgLink, {
+        responseType: "stream",
+        timeout: 15000
+      });
+
+      const writer = fs.createWriteStream(imgPath);
+
+      response.data.pipe(writer);
+
+      await new Promise((resolve, reject) => {
+        writer.on("finish", resolve);
+        writer.on("error", reject);
+        response.data.on("error", reject);
+      });
 
       api.sendMessage(
         {
@@ -43,13 +62,26 @@ module.exports = {
           attachment: fs.createReadStream(imgPath)
         },
         event.threadID,
-        () => fs.unlinkSync(imgPath),
+        async (err) => {
+          await fs.remove(imgPath).catch(() => {});
+
+          if (err) {
+            console.error("Owner message error:", err);
+          }
+        },
         event.messageID
       );
-    } catch (e) {
-      // pic na asleo lekha ta jeno ase
-      api.sendMessage(ownerText + "\n\n[Pic load hoy nai, link check kor]", event.threadID, event.messageID);
-      console.log("OWNER ERROR:", e.message);
+
+    } catch (error) {
+      console.error("Owner command error:", error);
+
+      api.sendMessage(
+        ownerText,
+        event.threadID,
+        event.messageID
+      );
+
+      await fs.remove(imgPath).catch(() => {});
     }
   }
 };
