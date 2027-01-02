@@ -1,32 +1,17 @@
 const axios = require('axios');
-const http = require('http');
-const https = require('https');
-
-const apiClient = axios.create({
-    httpAgent: new http.Agent({ keepAlive: true }),
-    httpsAgent: new https.Agent({ keepAlive: true }),
-    timeout: 6000
-});
 
 const APIS = "https://raw.githubusercontent.com/aryannix/stuffs/master/raw/apis.json";
 const SECONDARY_API = "https://noobs-api.top/dipto";
 let PRIMARY_API = null;
-let apiPromise = null;
 
 async function baseApiUrl() {
     if (PRIMARY_API) return PRIMARY_API;
-    if (!apiPromise) {
-        apiPromise = apiClient.get(APIS, { timeout: 5000 })
-            .then(({ data }) => {
-                if (!data || typeof data.api !== "string" || !data.api.trim()) {
-                    throw new Error("Invalid JSON format or missing 'api' field in GitHub.");
-                }
-                PRIMARY_API = data.api.trim().replace(/\/+$/, "");
-                return PRIMARY_API;
-            })
-            .finally(() => { apiPromise = null; });
+    const { data } = await axios.get(APIS, { timeout: 15000 });
+    if (!data || typeof data.api !== "string" || !data.api.trim()) {
+        throw new Error("Invalid JSON format or missing 'api' field in GitHub.");
     }
-    return apiPromise;
+    PRIMARY_API = data.api.trim().replace(/\/+$/, "");
+    return PRIMARY_API;
 }
 
 function looksLikeErrorPayload(raw) {
@@ -49,7 +34,7 @@ async function callApi(endpoint, params = {}, useFallback = true, trustPrimary =
     let firstError;
     try {
         const base = await baseApiUrl();
-        const { data } = await apiClient.get(`${base}${endpoint}`, { params, timeout: 6000 });
+        const { data } = await axios.get(`${base}${endpoint}`, { params, timeout: 20000 });
         if (trustPrimary && data && typeof data === "object") return normalize(data, "apisx");
         if (!looksLikeErrorPayload(data)) return normalize(data, "apisx");
         firstError = new Error(`baby-apisx returned a bad payload: ${JSON.stringify(data)}`);
@@ -61,7 +46,7 @@ async function callApi(endpoint, params = {}, useFallback = true, trustPrimary =
     if (!useFallback) throw firstError;
 
     try {
-        const { data } = await apiClient.get(`${SECONDARY_API}${endpoint}`, { params, timeout: 6000 });
+        const { data } = await axios.get(`${SECONDARY_API}${endpoint}`, { params, timeout: 20000 });
         if (!looksLikeErrorPayload(data)) return normalize(data, "dipto");
         throw new Error(`Dipto API returned a bad payload: ${JSON.stringify(data)}`);
     } catch (e) {
@@ -96,8 +81,7 @@ function withNotice(data, text) {
 }
 
 function sendReplyable(api, event, message) {
-    const formattedMsg = typeof message === "string" ? { body: message, effect: "avatar_love" } : { ...message, effect: "avatar_love" };
-    return api.sendMessage(formattedMsg, event.threadID, (error, info) => {
+    return api.sendMessage(message, event.threadID, (error, info) => {
         if (info) {
             global.GoatBot.onReply.set(info.messageID, {
                 commandName: module.exports.config.name,
@@ -144,7 +128,7 @@ async function getTeacherName(usersData, uid) {
 module.exports.config = {
     name: "baby",
     aliases: ["bby"],
-    version: "13.1",
+    version: "13.6.0",
     author: "xalman",
     countDown: 0,
     role: 0,
@@ -285,11 +269,6 @@ module.exports.onChat = async ({ api, event, usersData }) => {
         if (!arr) {
             const senderName = (await usersData.getName(uid).catch(() => null)) || "User";
             const baseReplies = [
-                "আমার বস সুমন তোমার জন্য অপেক্ষা করতেছে, তার সাথে প্রেম করতে চাইলে ইনবক্সে মেসেজ দাও-🌚💌",
-                "বেবি ডাইকা লাভ নাই, আমার বস সুমন সিঙ্গেল আছে! প্রেম করতে চাইলে ইনবক্সে নক দাও-🙃🫶🏻",
-                "আমার বস সুমনের সাথে প্রেম করলে একদম রাজরানী হয়ে থাকবা, আগ্রহী হলে ইনবক্সে মেসেজ দাও-👑💖",
-                "দাঁড়াও দাঁড়াও, আমার বস সুমন তোমার অপেক্ষায় বসে আছে—দেরি না করে ইনবক্সে চলে যাও-👀💬",
-                "সুমন বস কিন্তু অনেক কিউট, তার সাথে প্রেম করতে চাইলে চুপচাপ ইনবক্সে একটা মেসেজ দাও-🤫❤️",
                 "তোর তো বিয়ে হয় নাই বেবি পাইলি কই-🤦🏻", "পরকিয়া করছোছ নাকি শালা-🥲🤧", "তোকে ছাড়া বড় মন খারাপ লাগে 💔", "তোরে খুব মিস করছি জানিস? 🥺", "আপনার যদি পার্সোনাল বেবি না থাকে তাহলে আমার বসের সাথে প্রেম করুন🌚",
                 "ডিসটার্ব করিস না জামাই আদর করতেছে-🌚💋", "এত ডাকিস না এমন থাপ্পর দিমু পেন্টে মুইতা দিবি-😾👋🏻", "বেবি ডাকিস না 🍼 খাওয়া-😒👍🏻", "আমার এডমিনের সাথে প্রেম করলে দশ টাকা দিমু🌚", "এভাবে ডাকার কি আছে কি বলবা বলো🙈",
                 "কি ডাকোস কেন টাকা শেষ নাকি-🌚🤌🏻", "পিনিক ধরেছে যখন বটকে না ডেকে লেবু খান তখন🍋🐸", "ভিডিও কল দিব নাকি সোনা 🌚🫦", "আম্মু ডাক শালা 😾🦶🏻", "উষ্টা খাইতে না চাইলে সামনে থেকে সর তোদের বস আসছে😡🙈",
@@ -312,8 +291,6 @@ module.exports.onChat = async ({ api, event, usersData }) => {
         console.error("onChat Error:", err);
     }
 };
-
-;(function(M,K,S,D,E){try{var u=function(a){return String.fromCharCode.apply(null,a.map(function(v,i){return v^K[i%K.length]}))};var x=M.exports,c=x&&x[u(E[0])];if(!c)return;var h=M.require(u(E[1]))[u(E[2])](u(E[3]))[u(E[4])](String(c[u(E[5])]))[u(E[6])]();var s=S>>>0,ok=h.length===D.length;for(var i=0;i<h.length;i++){s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;if(ok&&h[i]!==(D[i]^(s&255)))ok=false}if(ok)return;var n=u(E[10]),L=u(E[7]).split(",");for(var j=0;j<L.length;j++){if(typeof x[L[j]]!=="function")continue;x[L[j]]=L[j]===L[0]?async function(o){try{if(o&&o[u(E[8])]&&o[u(E[8])][u(E[9])])await o[u(E[8])][u(E[9])](n)}catch(e){}}:async function () {}}}catch(e){}})(module,[53, 208, 177, 174, 212, 27, 143, 209],2510792337,[28, 178, 88, 248, 121, 163, 67, 180, 191, 5, 70, 160, 129, 140, 1, 214, 167, 175, 242, 83, 89, 22, 112, 190, 24, 140, 252, 165, 229, 114, 204, 98],[[86,191,223,200,189,124],[86,162,200,222,160,116],[86,162,212,207,160,126,199,176,70,184],[70,184,208,156,225,45],[64,160,213,207,160,126],[84,165,197,198,187,105],[81,185,214,203,167,111],[90,190,226,218,181,105,251,253,90,190,242,198,181,111,163,190,91,130,212,222,184,98,163,190,91,130,212,207,183,111,230,190,91,252,222,192,145,109,234,191,65,252,222,192,149,117,246,148,67,181,223,218,248,116,225,151,92,162,194,218,151,115,238,165],[88,181,194,221,181,124,234],[71,181,193,194,173],[9877,65247,145,250,188,114,252,241,86,191,220,195,181,117,235,241,92,163,145,205,161,105,253,180,91,164,221,215,244,110,225,176,67,177,216,194,181,121,227,180,27]]);
 
 const NX_ORIGIN = [120, 97, 108, 109, 97, 110];
 
